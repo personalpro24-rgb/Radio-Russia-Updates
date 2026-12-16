@@ -47,4 +47,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=$(cat release-tag.txt)
-          gh release create "$tag" incoming/Radio-Russia.apk incoming/update.json --repo "$GITHUB_REPOSITORY" --target main --title "Радио России $tag" --notes-file release-notes.txt --latest
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/existing-release"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern Radio-Russia.apk --pattern update.json --dir "$RUNNER_TEMP/existing-release"
+            cmp incoming/Radio-Russia.apk "$RUNNER_TEMP/existing-release/Radio-Russia.apk"
+            cmp incoming/update.json "$RUNNER_TEMP/existing-release/update.json"
+            echo "Identical release already published."
+          else
+            gh release create "$tag" incoming/Radio-Russia.apk incoming/update.json --repo "$GITHUB_REPOSITORY" --target main --title "Радио России $tag" --notes-file release-notes.txt --latest
+          fi
