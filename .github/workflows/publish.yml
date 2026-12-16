@@ -1,0 +1,47 @@
+name: Публикация Радио России
+on:
+  push:
+    branches:
+      - 'publish/v*'
+permissions:
+  contents: write
+concurrency:
+  group: radio-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate release files
+        shell: bash
+        run: |
+          set -eu
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BUILD_TOOLS="$SDK/build-tools/35.0.0"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs incoming/Radio-Russia.apk | tee verify.txt
+          grep -qi 'certificate SHA-256 digest: d2d6cf2be068e9225e21bc4a2084182c62ee7f311b3090152f3c74febc0c6442' verify.txt
+          "$BUILD_TOOLS/aapt" dump badging incoming/Radio-Russia.apk > badging.txt
+          python3 - <<'PY'
+          import hashlib,json,pathlib,re,os
+          p=pathlib.Path("incoming/Radio-Russia.apk")
+          m=json.loads(pathlib.Path("incoming/update.json").read_text())
+          badging=pathlib.Path("badging.txt").read_text()
+          match=re.search(r"package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'",badging)
+          assert match and match[1]=="ru.radioatlas.app"
+          assert int(match[2])==m["versionCode"] and match[3]==m["versionName"]
+          assert m["size"]==p.stat().st_size
+          assert m["sha256"]==hashlib.sha256(p.read_bytes()).hexdigest()
+          assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",m["versionName"])
+          tag="v"+m["versionName"]
+          assert os.environ["GITHUB_REF_NAME"]=="publish/"+tag
+          assert m["apkUrl"]=="https://github.com/personalpro24-rgb/Radio-Russia-Updates/releases/download/"+tag+"/Radio-Russia.apk"
+          pathlib.Path("release-tag.txt").write_text(tag)
+          pathlib.Path("release-notes.txt").write_text(m.get("notes","Обновление"))
+          PY
+      - name: Publish signed update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(cat release-tag.txt)
+          gh release create "$tag" incoming/Radio-Russia.apk incoming/update.json --repo "$GITHUB_REPOSITORY" --target main --title "Радио России $tag" --notes-file release-notes.txt --latest
