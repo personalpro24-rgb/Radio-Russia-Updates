@@ -17,6 +17,9 @@ jobs:
         shell: bash
         run: |
           set -eu
+          if [ ! -f incoming/Radio-Russia.apk ]; then
+            cat incoming/parts/part-* > incoming/Radio-Russia.apk
+          fi
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           BUILD_TOOLS="$SDK/build-tools/35.0.0"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs incoming/Radio-Russia.apk | tee verify.txt
